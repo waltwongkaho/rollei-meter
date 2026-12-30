@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>RolleiMeter — Rollei 35 實時測光與測距儀</title>
+  <meta name="description" content="專為 Rollei 35 估焦相機打造的手機主鏡頭測光、比例尺／傾角測距與景深視覺化 PWA 工具。" />
+  <meta name="theme-color" content="#0b0c0e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RolleiMeter" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Instrument Header -->
+    <header class="top-bar">
+      <button id="cameraPresetBtn" class="chip" type="button" aria-label="開啟設定與相機預設">
+        <span class="chip-dot" aria-hidden="true"></span>
+        <span id="presetLabel" class="chip-title">Rollei 35 S</span>
+        <span id="focalLabel" class="chip-meta">40mm</span>
+      </button>
+
+      <div class="top-right-group">
+        <label class="chip chip-select-wrap" for="isoSelect">
+          <span class="chip-accent">ISO</span>
+          <select id="isoSelect" aria-label="底片 ISO">
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="64">64</option>
+            <option value="100">100</option>
+            <option value="125">125</option>
+            <option value="160">160</option>
+            <option value="200">200</option>
+            <option value="400" selected>400</option>
+            <option value="800">800</option>
+            <option value="1600">1600</option>
+            <option value="3200">3200</option>
+          </select>
+        </label>
+        <button id="settingsOpenBtn" class="icon-btn" type="button" aria-label="設定">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Camera Viewfinder -->
+    <main class="viewfinder-wrap">
+      <section id="viewfinder" class="viewfinder" aria-label="主鏡頭取景窗">
+        <video id="cameraVideo" playsinline autoplay muted></video>
+        <canvas id="meterCanvas" class="hidden-canvas" aria-hidden="true"></canvas>
+
+        <!-- Fallback start prompt before camera stream begins -->
+        <div id="cameraStartOverlay" class="camera-overlay">
+          <div class="overlay-card">
+            <div class="lens-emblem" aria-hidden="true"></div>
+            <h1>RolleiMeter</h1>
+            <p id="cameraPromptText">連接手機後置主鏡頭，即時讀取畫面亮度並使用比例尺／傾角測距。</p>
+            <button id="startCameraBtn" class="primary-btn" type="button">開啟主鏡頭</button>
+            <button id="demoModeBtn" class="ghost-btn" type="button">先以模擬模式試用</button>
+          </div>
+        </div>
+
+        <!-- 40mm Brightline Frame Guide -->
+        <div id="brightlineFrame" class="brightline-frame" aria-hidden="true">
+          <span id="brightlineTag" class="brightline-tag">40mm</span>
+        </div>
+
+        <!-- Metering Reticle (Spot / Center) -->
+        <div id="meterReticle" class="meter-reticle" aria-hidden="true">
+          <span class="reticle-ring"></span>
+          <span class="reticle-dot"></span>
+        </div>
+
+        <!-- Stadiametric Known-Height Bracket Overlay -->
+        <div id="bracketOverlay" class="bracket-overlay hidden" aria-label="已知高度比例尺">
+          <div id="bracketAxis" class="bracket-axis"></div>
+          <div id="bracketTop" class="bracket-handle" role="slider" aria-label="拖曳上緣標線">
+            <span class="handle-wing"></span>
+            <span id="bracketLabelTop" class="handle-tag">成人 1.70m</span>
+            <span class="handle-wing"></span>
+          </div>
+          <div id="bracketBottom" class="bracket-handle" role="slider" aria-label="拖曳下緣標線">
+            <span class="handle-wing"></span>
+            <span id="bracketLabelBottom" class="handle-tag">拉齊底部</span>
+            <span class="handle-wing"></span>
+          </div>
+
+          <div class="preset-strip" id="stadiametricPresets">
+            <button type="button" data-height="0.24" data-name="人頭" class="preset-pill">人頭 0.24m</button>
+            <button type="button" data-height="0.72" data-name="半身" class="preset-pill">半身 0.72m</button>
+            <button type="button" data-height="1.70" data-name="成人" class="preset-pill active">成人 1.70m</button>
+            <button type="button" data-height="2.05" data-name="門框" class="preset-pill">門框 2.05m</button>
+            <button type="button" data-height="1.48" data-name="車高" class="preset-pill">車高 1.48m</button>
+            <button type="button" data-height="0.297" data-name="A4" class="preset-pill">A4 0.30m</button>
+          </div>
+        </div>
+
+        <!-- Tilt Ground Horizon Overlay -->
+        <div id="tiltOverlay" class="tilt-overlay hidden" aria-hidden="true">
+          <span class="horizon-wing"></span>
+          <span id="tiltAngleTag" class="horizon-tag">俯角 0.0°</span>
+          <span class="horizon-wing"></span>
+        </div>
+
+        <!-- HUD Cards inside Viewfinder -->
+        <div class="hud-row">
+          <div class="hud-card hud-left">
+            <div class="hud-label-row">
+              <span id="confidenceDot" class="status-dot"></span>
+              <span id="distanceSourceTag">比例尺</span>
+              <span id="distLockIcon" class="lock-tag hidden">LOCK</span>
+            </div>
+            <div id="distanceDisplay" class="hud-value">2.40 m</div>
+            <div id="distanceSub" class="hud-sub">7.9 ft · 估計 ±0.24m</div>
+          </div>
+
+          <div class="hud-card hud-right">
+            <div class="hud-label-row hud-right-row">
+              <span id="evLockIcon" class="lock-tag hidden">LOCK</span>
+              <span id="evDisplay" class="hud-accent">EV₁₀₀ 11.0</span>
+            </div>
+            <div id="exposureDisplay" class="hud-value hud-exposure">f/2.8 · 1/500</div>
+            <div id="meterSourceSub" class="hud-sub">點測 · 畫面估算</div>
+          </div>
+        </div>
+
+        <div id="viewfinderHint" class="vf-hint">點擊畫面移動測光點；拖曳黃色上下標線對齊已知物體高度</div>
+      </section>
+    </main>
+
+    <!-- Rangefinder Mode Strip -->
+    <nav class="mode-strip" aria-label="測距模式切換">
+      <button type="button" data-mode="stadiametric" class="mode-pill active">比例尺測距</button>
+      <button type="button" data-mode="tilt" class="mode-pill">傾角地面測距</button>
+      <button type="button" data-mode="manual" class="mode-pill">手動估焦</button>
+    </nav>
+
+    <!-- Demo / Manual Contextual Slider -->
+    <section id="contextualSliderBar" class="context-bar hidden" aria-label="手動調整滑桿">
+      <div id="manualDistWrap" class="slider-group hidden">
+        <div class="slider-head">
+          <span>手動估焦距離</span>
+          <span id="manualDistVal" class="mono">2.00 m</span>
+        </div>
+        <input id="manualDistSlider" type="range" min="0.6" max="15" step="0.05" value="2.0" />
+      </div>
+      <div id="demoEvWrap" class="slider-group hidden">
+        <div class="slider-head">
+          <span>模擬場景亮度 (EV₁₀₀)</span>
+          <span id="demoEvVal" class="mono">11.0 EV</span>
+        </div>
+        <input id="demoEvSlider" type="range" min="3" max="16" step="0.5" value="11.0" />
+      </div>
+    </section>
+
+    <!-- Engraved Rollei 35 Focus & Live DoF Scale -->
+    <section class="instrument-panel" aria-label="景深範圍與鏡筒刻度">
+      <div class="panel-head">
+        <div class="panel-head-left">
+          <span class="panel-title">清晰景深</span>
+          <span id="dofRangeText" class="mono bold-text">2.08 – 2.84m</span>
+          <span id="dofSpanText" class="mono accent-text">(76cm)</span>
+        </div>
+        <span id="barrelBadge" class="barrel-badge">鏡筒轉至 2.0m</span>
+      </div>
+
+      <div class="scale-container">
+        <div class="scale-track">
+          <div id="mfdZone" class="mfd-zone"></div>
+          <div id="dofBand" class="dof-band"></div>
+          <div id="hyperTick" class="hyper-tick" title="超焦距"></div>
+          <div id="focusNeedle" class="focus-needle"></div>
+        </div>
+        <div id="scaleTicks" class="scale-ticks"></div>
+      </div>
+
+      <div class="panel-foot">
+        <span id="hyperfocalText" class="mono good-text">超焦距 H = 22.9m</span>
+        <span id="dofWarningText" class="warn-text hidden"></span>
+      </div>
+    </section>
+
+    <!-- Rollei Match-Needle Indicator -->
+    <section class="instrument-panel needle-panel" aria-label="Rollei 追針測光偏差尺">
+      <div class="panel-head">
+        <div class="panel-head-left">
+          <span class="panel-title">測光指針</span>
+          <span id="needleDeltaText" class="mono bold-text">±0.0 EV</span>
+        </div>
+        <span id="shakeAlertText" class="warn-text hidden">慢快門留意手震</span>
+        <span id="targetEvText" class="mono muted-text">目標 EV 13.0</span>
+      </div>
+      <div class="needle-track" aria-hidden="true">
+        <div class="needle-ticks"></div>
+        <div class="needle-ring"></div>
+        <div id="exposureNeedle" class="exposure-needle"></div>
+      </div>
+      <div class="needle-scale">
+        <span>-3</span><span>-1</span><span class="accent-text">0</span><span>+1</span><span>+3</span>
+      </div>
+    </section>
+
+    <!-- Aperture & Shutter Mechanical Dials -->
+    <section class="instrument-panel dials-panel" aria-label="光圈與快門轉盤">
+      <div class="dial-row">
+        <span class="dial-label">光圈</span>
+        <div id="apertureRow" class="dial-scroller"></div>
+      </div>
+      <div class="dial-row">
+        <span class="dial-label">快門</span>
+        <div id="shutterRow" class="dial-scroller"></div>
+      </div>
+    </section>
+
+    <!-- Bottom Thumb Action Dock -->
+    <footer class="action-dock">
+      <button id="meterModeBtn" class="dock-btn" type="button">
+        <span class="dock-icon">◎</span>
+        <span id="meterModeLabel">點測</span>
+      </button>
+      <button id="lockEvBtn" class="dock-btn" type="button">
+        <span class="dock-icon">☀</span>
+        <span id="lockEvLabel">鎖測光</span>
+      </button>
+      <button id="lockDistBtn" class="dock-btn dock-primary" type="button">
+        <span class="dock-icon">⊕</span>
+        <span id="lockDistLabel">鎖焦距</span>
+      </button>
+      <button id="logShotBtn" class="dock-btn" type="button">
+        <span class="dock-icon">◫</span>
+        <span id="logFrameLabel">#1</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Settings Sheet -->
+  <div id="settingsModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-card">
+      <div class="sheet-header">
+        <h2 id="settingsTitle">設定與校準</h2>
+        <button id="settingsCloseBtn" class="text-btn" type="button">完成</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field-group">
+          <label for="cameraProfileSelect">相機與鏡頭預設</label>
+          <select id="cameraProfileSelect" class="sheet-input">
+            <option value="rollei35s">Rollei 35 S / SE — Sonnar 40mm f/2.8</option>
+            <option value="rollei35t">Rollei 35 / T / TE — Tessar 40mm f/3.5</option>
+            <option value="rollei35b">Rollei 35 B / LED — Triotar 40mm f/3.5</option>
+            <option value="minox35gt">Minox 35 GT / GL — 35mm f/2.8</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <div class="slider-head">
+            <label for="evOffsetSlider">測光基準校準偏移</label>
+            <span id="evOffsetVal" class="mono accent-text">+0.0 EV</span>
+          </div>
+          <input id="evOffsetSlider" type="range" min="-4" max="4" step="0.2" value="0" />
+          <div class="quick-cal-row">
+            <button type="button" data-ref-ev="15" class="mini-btn">校準：晴天 16 (EV15)</button>
+            <button type="button" data-ref-ev="12" class="mini-btn">校準：陰天 (EV12)</button>
+            <button type="button" data-ref-ev="7" class="mini-btn">校準：室內 (EV7)</button>
+          </div>
+          <p class="field-note">因 iOS Safari 不開放硬體快門時間，建議在已知光源下點一次快速校準以獲得穩定讀值。</p>
+        </div>
+
+        <div class="field-group">
+          <div class="slider-head">
+            <label for="compEvSlider">曝光補償</label>
+            <span id="compEvVal" class="mono accent-text">±0.0 EV</span>
+          </div>
+          <input id="compEvSlider" type="range" min="-3" max="3" step="0.5" value="0" />
+        </div>
+
+        <div class="field-group">
+          <div class="slider-head">
+            <label for="camHeightSlider">傾角測距持機高度</label>
+            <span id="camHeightVal" class="mono accent-text">1.55 m</span>
+          </div>
+          <input id="camHeightSlider" type="range" min="0.6" max="2.0" step="0.05" value="1.55" />
+          <p class="field-note">眼平取景約 1.50–1.65m；腰平取景約 0.95–1.10m。</p>
+        </div>
+
+        <div class="field-group">
+          <div class="slider-head">
+            <label for="vfovSlider">主鏡頭垂直視角 (vFOV)</label>
+            <span id="vfovVal" class="mono accent-text">60°</span>
+          </div>
+          <input id="vfovSlider" type="range" min="45" max="78" step="1" value="60" />
+          <p class="field-note">iPhone 標準主鏡頭直向視角通常約 58°–62°，用捲尺實測門框高度可微調到最準。</p>
+        </div>
+
+        <div class="field-group">
+          <label for="unitSelect">距離顯示單位</label>
+          <select id="unitSelect" class="sheet-input">
+            <option value="both">雙單位 (m · ft)</option>
+            <option value="meters">公尺 (m)</option>
+            <option value="feet">英尺 (ft)</option>
+          </select>
+        </div>
+
+        <label class="toggle-row">
+          <span>嚴格彌散圓 0.025mm（大光圈更保守）</span>
+          <input id="strictCocToggle" type="checkbox" checked />
+        </label>
+
+        <label class="toggle-row">
+          <span>顯示焦段取景參考框線</span>
+          <input id="brightlineToggle" type="checkbox" checked />
+        </label>
+
+        <button id="openLogFromSettingsBtn" class="secondary-btn" type="button">查看底片紀錄簿與匯出 CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shot Log Sheet -->
+  <div id="logModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+    <div class="sheet-card">
+      <div class="sheet-header">
+        <h2 id="logTitle">底片紀錄簿</h2>
+        <div class="header-actions">
+          <button id="exportCsvBtn" class="text-btn" type="button">匯出 CSV</button>
+          <button id="clearLogBtn" class="text-btn danger-text" type="button">清空</button>
+          <button id="logCloseBtn" class="text-btn" type="button">關閉</button>
+        </div>
+      </div>
+      <div id="logListContainer" class="sheet-body log-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
