@@ -8,5 +8,7 @@
    - 說明文件見 [PWA_README.md](./PWA_README.md)。
 
 2. **原生 iOS SwiftUI 版（`ios/` 資料夾）**
-   - 專為無 LiDAR 的 **基本版 iPhone 18** 設計完整免 LiDAR 測距引擎（`AF lensPosition` 3 點校準、ARKit 平面投射、雙點視差三角測距、傾角與比例尺）+ **AVFoundation 硬體級 EV 測光**。
-   - 在 Mac 上安裝 `xcodegen` 後於 `ios/` 執行 `xcodegen generate` 即可開啟 Xcode 專案。說明文件見 [ios/README.md](./ios/README.md)。
+   - 專為無 LiDAR 的 **基本版 iPhone 18** 設計完整免 LiDAR 測距引擎（**主焦點 `AF lensPosition` 3 點校準**、ARKit 平面投射、雙點視差三角測距、傾角與比例尺）+ **AVFoundation 硬體級 EV 測光**。
+   - **免 Mac 雲端編譯 `.ipa`**：每次推送 `ios/` 更新或手動觸發 **Actions → Build iOS (.ipa)**，GitHub Actions 會自動使用 `macos-latest` 跑完單元測試並產出 `RolleiMeter-unsigned-ipa` 下載檔。
+   - 下載解壓取得 `RolleiMeter.ipa` 後，可用 **Sideloadly**（Windows/Mac）、**AltStore** 或 **SideStore** 搭配免費 Apple ID 側載到你的 iPhone（免費帳號每 7 天自動續簽）。
+   - Mac 本機開發說明見 [ios/README.md](./ios/README.md)。

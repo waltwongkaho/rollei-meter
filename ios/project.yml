@@ -43,3 +43,16 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+schemes:
+  RolleiMeter:
+    build:
+      targets:
+        RolleiMeter: all
+        RolleiMeterTests: [test]
+    test:
+      config: Debug
+      targets:
+        - RolleiMeterTests
+    archive:
+      config: Release

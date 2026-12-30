@@ -1,0 +1,89 @@
+name: Build iOS (.ipa)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    name: Build & Test RolleiMeter iOS
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & SDK info
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Run unit tests (OpticalMathTests)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          SIM_UDID=$(xcrun simctl list devices available | grep -m1 'iPhone' | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')
+          echo "Using simulator UDID: ${SIM_UDID:-none}"
+          if [ -n "$SIM_UDID" ]; then
+            xcodebuild test \
+              -project RolleiMeter.xcodeproj \
+              -scheme RolleiMeter \
+              -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+              -derivedDataPath build-test \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            echo "No iPhone simulator found; skipping simulator tests."
+          fi
+
+      - name: Build unsigned Release app for iPhone (arm64)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project RolleiMeter.xcodeproj \
+            -scheme RolleiMeter \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONLY_ACTIVE_ARCH=NO
+
+      - name: Package unsigned RolleiMeter.ipa
+        working-directory: ios
+        run: |
+          APP_PATH="build-device/Build/Products/Release-iphoneos/RolleiMeter.app"
+          test -d "$APP_PATH"
+          rm -rf Payload RolleiMeter.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry RolleiMeter.ipa Payload
+          ls -lh RolleiMeter.ipa
+
+      - name: Upload RolleiMeter.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RolleiMeter-unsigned-ipa
+          path: ios/RolleiMeter.ipa
+          retention-days: 30
+          if-no-files-found: error
